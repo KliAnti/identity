@@ -232,19 +232,4 @@ public sealed class AuthenticationTests : IAsyncLifetime
         LoginResult LoginTwo);
 
     private sealed record SingleDeviceScenario(Guid DeviceId, LoginResult Login);
-
-    private sealed record TokenResponse
-    {
-        [System.Text.Json.Serialization.JsonPropertyName("access_token")]
-        public string? AccessToken { get; init; }
-
-        [System.Text.Json.Serialization.JsonPropertyName("refresh_token")]
-        public string? RefreshToken { get; init; }
-    }
-
-    private sealed record OAuthErrorResponse
-    {
-        [System.Text.Json.Serialization.JsonPropertyName("error")]
-        public string? Error { get; init; }
-    }
 }
