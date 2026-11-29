@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using FluentAssertions;
 using Identity.Features.Devices.Certificates;
+using Identity.Tests.Tests.Api.Support;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
@@ -17,6 +18,7 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
     private readonly string _pfxPath;
     private readonly string _passwordPath;
 
+    /// <summary>Создаёт уникальную временную папку для PFX и password файла test CA.</summary>
     public DeviceCertificateIssuerTests()
     {
         _directory = Path.Combine(Path.GetTempPath(), $"device-ca-test-{Guid.NewGuid():N}");
@@ -25,23 +27,22 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
         _passwordPath = Path.Combine(_directory, "device-ca-password.txt");
     }
 
+    /// <inheritdoc />
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     /// <summary>Выпускает clientAuth-сертификат с проверенным UUID устройства и открытым ключом; подтверждает цепочку к CA.</summary>
     [Fact]
     public void Issue_WhenCsrIsValid_ReturnsCaSignedClientCertificateWithoutPrivateKey()
     {
-        var now = DateTimeOffset.UtcNow;
+        using var fixture = CreateIssuerFixture();
+        var now = fixture.Now;
+        var authority = fixture.Authority;
         var deviceId = Guid.NewGuid();
-        using var authority = CreateTestCa(now);
-
-        WritePfx(authority);
 
         using var deviceKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var csrPem = CreateDeviceCsr(deviceKey, deviceId);
 
-        using var issuer = CreateIssuer();
-        var issued = issuer.Issue(csrPem, now);
+        var issued = fixture.Issuer.Issue(csrPem, now);
         using var leaf = X509Certificate2.CreateFromPem(issued.CertificatePem);
 
         leaf.HasPrivateKey.Should().BeFalse();
@@ -54,7 +55,9 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
             .Select(oid => oid.Value)
             .Should()
             .Contain("1.3.6.1.5.5.7.3.2");
-        ReadUriSans(leaf.Extensions.OfType<X509SubjectAlternativeNameExtension>().Single())
+        leaf.Extensions.OfType<X509SubjectAlternativeNameExtension>()
+            .Single()
+            .ReadUriSans()
             .Should()
             .ContainSingle(uri => uri == $"urn:va:device:{deviceId:D}");
 
@@ -69,16 +72,14 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
     [Fact]
     public void GetRequestFingerprint_WhenCalledTwice_ReturnsSameValue()
     {
-        var now = DateTimeOffset.UtcNow;
-        using var authority = CreateTestCa(now);
-        WritePfx(authority);
+        using var fixture = CreateIssuerFixture();
+        var now = fixture.Now;
 
         using var deviceKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var csrPem = CreateDeviceCsr(deviceKey, Guid.NewGuid());
 
-        using var issuer = CreateIssuer();
-        var fp1 = issuer.GetRequestFingerprint(csrPem);
-        var fp2 = issuer.GetRequestFingerprint(csrPem);
+        var fp1 = fixture.Issuer.GetRequestFingerprint(csrPem);
+        var fp2 = fixture.Issuer.GetRequestFingerprint(csrPem);
 
         fp1.Should().Be(fp2);
         fp1.Should().HaveLength(64); // SHA-256 hex
@@ -88,21 +89,18 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
     [Fact]
     public void GetRequestFingerprint_WhenDeviceOrKeyDiffers_ReturnsDifferentValue()
     {
-        var now = DateTimeOffset.UtcNow;
-        using var authority = CreateTestCa(now);
-        WritePfx(authority);
+        using var fixture = CreateIssuerFixture();
 
         using var key1 = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var key2 = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var device = Guid.NewGuid();
         var csr1 = CreateDeviceCsr(key1, device);
-        var csr2SameKey = CreateDeviceCsr(key1, Guid.NewGuid()); // другой device, тот же ключ
-        var csr3DiffKey = CreateDeviceCsr(key2, device);            // тот же device, другой ключ
+        var csr2SameKey = CreateDeviceCsr(key1, Guid.NewGuid());
+        var csr3DiffKey = CreateDeviceCsr(key2, device);
 
-        using var issuer = CreateIssuer();
-        var fp1 = issuer.GetRequestFingerprint(csr1);
-        var fp2 = issuer.GetRequestFingerprint(csr2SameKey);
-        var fp3 = issuer.GetRequestFingerprint(csr3DiffKey);
+        var fp1 = fixture.Issuer.GetRequestFingerprint(csr1);
+        var fp2 = fixture.Issuer.GetRequestFingerprint(csr2SameKey);
+        var fp3 = fixture.Issuer.GetRequestFingerprint(csr3DiffKey);
 
         fp2.Should().NotBe(fp1);
         fp3.Should().NotBe(fp1);
@@ -112,9 +110,8 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
     [Fact]
     public void Issue_WhenCsrHasRsaKey_IssuesCertificate()
     {
-        var now = DateTimeOffset.UtcNow;
-        using var authority = CreateTestCa(now);
-        WritePfx(authority);
+        using var fixture = CreateIssuerFixture();
+        var now = fixture.Now;
 
         using var rsaKey = RSA.Create(2048);
         var request = new CertificateRequest("CN=ignored", rsaKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -123,8 +120,7 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
         request.CertificateExtensions.Add(san.Build());
         var csrPem = request.CreateSigningRequestPem();
 
-        using var issuer = CreateIssuer();
-        var act = () => issuer.Issue(csrPem, now);
+        var act = () => fixture.Issuer.Issue(csrPem, now);
         act.Should().NotThrow();
     }
 
@@ -132,9 +128,8 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
     [Fact]
     public void Issue_WhenCsrHasTooShortRsaKey_Throws()
     {
-        var now = DateTimeOffset.UtcNow;
-        using var authority = CreateTestCa(now);
-        WritePfx(authority);
+        using var fixture = CreateIssuerFixture();
+        var now = fixture.Now;
 
         using var rsaKey = RSA.Create(1024);
         var request = new CertificateRequest("CN=ignored", rsaKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -143,8 +138,7 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
         request.CertificateExtensions.Add(san.Build());
         var csrPem = request.CreateSigningRequestPem();
 
-        using var issuer = CreateIssuer();
-        var act = () => issuer.Issue(csrPem, now);
+        var act = () => fixture.Issuer.Issue(csrPem, now);
         act.Should().Throw<InvalidOperationException>().WithMessage("*RSA key size*");
     }
 
@@ -152,15 +146,13 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
     [Fact]
     public void Issue_WhenCsrHasUnsupportedEcCurve_Throws()
     {
-        var now = DateTimeOffset.UtcNow;
-        using var authority = CreateTestCa(now);
-        WritePfx(authority);
+        using var fixture = CreateIssuerFixture();
+        var now = fixture.Now;
 
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var csrPem = CreateDeviceCsr(key, Guid.NewGuid());
 
-        using var issuer = CreateIssuer();
-        var act = () => issuer.Issue(csrPem, now);
+        var act = () => fixture.Issuer.Issue(csrPem, now);
         act.Should().Throw<InvalidOperationException>().WithMessage("*elliptic curve*");
     }
 
@@ -168,16 +160,14 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
     [Fact]
     public void Issue_WhenCsrHasNoDeviceUri_Throws()
     {
-        var now = DateTimeOffset.UtcNow;
-        using var authority = CreateTestCa(now);
-        WritePfx(authority);
+        using var fixture = CreateIssuerFixture();
+        var now = fixture.Now;
 
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest("CN=no-san", key, HashAlgorithmName.SHA256);
         var csrPem = request.CreateSigningRequestPem();
 
-        using var issuer = CreateIssuer();
-        var act = () => issuer.Issue(csrPem, now);
+        var act = () => fixture.Issuer.Issue(csrPem, now);
         act.Should().Throw<InvalidOperationException>().WithMessage("*device UUID URI SAN*");
     }
 
@@ -185,9 +175,8 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
     [Fact]
     public void Issue_WhenCsrHasInvalidUuidInSan_Throws()
     {
-        var now = DateTimeOffset.UtcNow;
-        using var authority = CreateTestCa(now);
-        WritePfx(authority);
+        using var fixture = CreateIssuerFixture();
+        var now = fixture.Now;
 
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest("CN=bad-san", key, HashAlgorithmName.SHA256);
@@ -196,8 +185,7 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
         request.CertificateExtensions.Add(san.Build());
         var csrPem = request.CreateSigningRequestPem();
 
-        using var issuer = CreateIssuer();
-        var act = () => issuer.Issue(csrPem, now);
+        var act = () => fixture.Issuer.Issue(csrPem, now);
         act.Should().Throw<InvalidOperationException>().WithMessage("*device UUID URI SAN*");
     }
 
@@ -205,16 +193,13 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
     [Fact]
     public void Issue_WhenCaExpiresBeforeDefaultLifetime_CapsNotAfterAtCaExpiry()
     {
-        var now = DateTimeOffset.UtcNow;
-        // CA живёт 10 дней — меньше стандартных 90
-        using var authority = CreateTestCa(now, caLifetime: TimeSpan.FromDays(10));
-        WritePfx(authority);
+        using var fixture = CreateIssuerFixture(caLifetime: TimeSpan.FromDays(10));
+        var now = fixture.Now;
 
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var csrPem = CreateDeviceCsr(key, Guid.NewGuid());
 
-        using var issuer = CreateIssuer();
-        var issued = issuer.Issue(csrPem, now);
+        var issued = fixture.Issuer.Issue(csrPem, now);
 
         issued.NotAfter.Should().BeCloseTo(now.AddDays(10), TimeSpan.FromSeconds(5));
     }
@@ -280,22 +265,27 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
         return request.CreateSigningRequestPem();
     }
 
-    /// <summary>Извлекает URI SAN из расширения.</summary>
-    private static string[] ReadUriSans(X509SubjectAlternativeNameExtension extension)
+    private IssuerFixture CreateIssuerFixture(TimeSpan? caLifetime = null)
     {
-        var names = new AsnReader(extension.RawData, AsnEncodingRules.DER).ReadSequence();
-        var uriNames = new List<string>();
-        var uriTag = new Asn1Tag(TagClass.ContextSpecific, 6);
+        var now = DateTimeOffset.UtcNow;
+        var authority = CreateTestCa(now, caLifetime);
+        WritePfx(authority);
+        return new IssuerFixture(now, authority, CreateIssuer());
+    }
 
-        while (names.HasData)
+    private sealed class IssuerFixture(
+        DateTimeOffset now,
+        X509Certificate2 authority,
+        DeviceCertificateIssuer issuer) : IDisposable
+    {
+        public DateTimeOffset Now { get; } = now;
+        public X509Certificate2 Authority { get; } = authority;
+        public DeviceCertificateIssuer Issuer { get; } = issuer;
+
+        public void Dispose()
         {
-            var tag = names.PeekTag();
-            if (tag.HasSameClassAndValue(uriTag))
-                uriNames.Add(names.ReadCharacterString(UniversalTagNumber.IA5String, uriTag));
-            else
-                names.ReadEncodedValue();
+            Issuer.Dispose();
+            Authority.Dispose();
         }
-
-        return uriNames.ToArray();
     }
 }
