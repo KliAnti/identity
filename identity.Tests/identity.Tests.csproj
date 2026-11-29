@@ -19,7 +19,7 @@
     <PackageReference Include="System.Drawing.Common" Version="11.0.0" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
-    <PackageReference Include="TestFramework" Version="0.0.4" />
+    <PackageReference Include="TestFramework" Version="0.0.5" />
     <PackageReference Include="TestFramework.Postgres" Version="0.0.1" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

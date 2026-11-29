@@ -5,6 +5,7 @@ using FluentAssertions;
 using Identity.Features.Devices.Certificates;
 using Identity.Tests.Tests.Api.Support;
 using Microsoft.Extensions.Configuration;
+using TestFramework.Cryptography;
 using Xunit;
 
 namespace Identity.Tests.Tests.Api;
@@ -222,22 +223,6 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
 
     // ── вспомогательные методы ───────────────────────────────────────────────
 
-    private static X509Certificate2 CreateTestCa(DateTimeOffset now, TimeSpan? caLifetime = null)
-    {
-        using var caKey = RSA.Create(3072);
-        var caRequest = new CertificateRequest(
-            "CN=VA Device Test CA",
-            caKey,
-            HashAlgorithmName.SHA256,
-            RSASignaturePadding.Pkcs1);
-        caRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
-        caRequest.CertificateExtensions.Add(new X509KeyUsageExtension(
-            X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign,
-            true));
-        caRequest.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(caRequest.PublicKey, false));
-        return caRequest.CreateSelfSigned(now.AddDays(-1), now.Add(caLifetime ?? TimeSpan.FromDays(730)));
-    }
-
     private void WritePfx(X509Certificate2 ca)
     {
         File.WriteAllBytes(_pfxPath, ca.Export(X509ContentType.Pkcs12, CaPassword));
@@ -268,7 +253,7 @@ public sealed class DeviceCertificateIssuerTests : IDisposable
     private IssuerFixture CreateIssuerFixture(TimeSpan? caLifetime = null)
     {
         var now = DateTimeOffset.UtcNow;
-        var authority = CreateTestCa(now, caLifetime);
+        var authority = TestCertificateAuthority.Create(now, caLifetime);
         WritePfx(authority);
         return new IssuerFixture(now, authority, CreateIssuer());
     }
