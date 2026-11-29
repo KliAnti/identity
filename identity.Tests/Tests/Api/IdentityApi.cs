@@ -56,6 +56,22 @@ public sealed class IdentityApi
         return _grpcClient.LogoutAllAsync(new LogoutRequest(), CreateAuthorizationMetadata(accessToken)).ResponseAsync;
     }
 
+    public Task<CreateDeviceRegistrationCodeResponse> CreateDeviceRegistrationCode(string accessToken)
+    {
+        return _grpcClient
+            .CreateDeviceRegistrationCodeAsync(
+                new CreateDeviceRegistrationCodeRequest(),
+                CreateAuthorizationMetadata(accessToken))
+            .ResponseAsync;
+    }
+
+    public Task<BootstrapDeviceResponse> BootstrapDevice(string code, string csrPem)
+    {
+        return _grpcClient
+            .BootstrapDeviceAsync(new BootstrapDeviceRequest { Code = code, CsrPem = csrPem })
+            .ResponseAsync;
+    }
+
     private static Metadata CreateAuthorizationMetadata(string accessToken)
     {
         return new Metadata { { "Authorization", $"Bearer {accessToken}" } };

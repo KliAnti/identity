@@ -1,9 +1,12 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using identity.Grpc;
 using Identity.Features.Authorization;
 using Identity.Features.Authentication;
+using Identity.Features.Devices.Bootstrap;
+using Identity.Features.Devices.Registration;
 using Identity.Infrastructure.Persistence;
 using Identity.Infrastructure.Persistence.Models.User;
 using Microsoft.AspNetCore.Authorization;
@@ -24,7 +27,10 @@ public sealed class IdentityService(
     ILogger<IdentityService> logger,
     UserManager<UserModel> userManager,
     IdentityDbContext dbContext,
-    SessionRevocationService sessionRevocation) : global::identity.Grpc.Identity.IdentityBase
+    SessionRevocationService sessionRevocation,
+    IDeviceRegistrationCodeService deviceRegistrationCodeService,
+    IDeviceBootstrapService deviceBootstrapService,
+    TimeProvider timeProvider) : global::identity.Grpc.Identity.IdentityBase
 {
     private static readonly EmailAddressAttribute EmailAddressValidator = new();
 
@@ -139,6 +145,79 @@ public sealed class IdentityService(
 
         await sessionRevocation.RevokeAllForUserAsync(userId, subject, context.CancellationToken);
         return new LogoutResponse();
+    }
+
+    /// <summary>
+    /// Создаёт одноразовый код привязки устройства для аутентифицированного пользователя.
+    /// </summary>
+    [Authorize(Policy = IdentityAuthorizationPolicies.Api)]
+    public override async Task<CreateDeviceRegistrationCodeResponse> CreateDeviceRegistrationCode(
+        CreateDeviceRegistrationCodeRequest request,
+        ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var user = context.GetHttpContext().User;
+        var subject = user.FindFirstValue(OpenIddictConstants.Claims.Subject);
+        if (!Guid.TryParse(subject, out var userId))
+            throw new RpcException(new Status(StatusCode.Unauthenticated, "The user is invalid."));
+
+        var registrationCode = await deviceRegistrationCodeService.CreateAsync(
+            userId,
+            timeProvider.GetUtcNow(),
+            context.CancellationToken);
+
+        return new CreateDeviceRegistrationCodeResponse
+        {
+            Code = registrationCode.Code,
+            ExpiresAt = Timestamp.FromDateTimeOffset(registrationCode.ExpiresAt)
+        };
+    }
+
+    /// <summary>
+    /// Погашает registration code, регистрирует устройство и выпускает клиентский сертификат.
+    /// </summary>
+    [AllowAnonymous]
+    public override async Task<BootstrapDeviceResponse> BootstrapDevice(
+        BootstrapDeviceRequest request,
+        ServerCallContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (string.IsNullOrWhiteSpace(request.Code)
+            || request.Code.Length > 128
+            || string.IsNullOrWhiteSpace(request.CsrPem)
+            || request.CsrPem.Length > 16_384)
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "invalid_registration"));
+
+        try
+        {
+            var result = await deviceBootstrapService.BootstrapAsync(
+                request.Code,
+                request.CsrPem,
+                context.CancellationToken);
+
+            return new BootstrapDeviceResponse
+            {
+                DeviceId = result.DeviceId.ToString(),
+                CertificatePem = result.CertificatePem,
+                CaCertificatePem = result.CaCertificatePem,
+                NotAfter = Timestamp.FromDateTimeOffset(result.NotAfter)
+            };
+        }
+        catch (DeviceBootstrapException exception)
+        {
+            var status = exception.Failure switch
+            {
+                DeviceBootstrapFailure.DeviceAlreadyRegistered =>
+                    new Status(StatusCode.AlreadyExists, "device_already_registered"),
+                DeviceBootstrapFailure.BrokerUnavailable =>
+                    new Status(StatusCode.Unavailable, "temporarily_unavailable"),
+                _ =>
+                    new Status(StatusCode.InvalidArgument, "invalid_registration")
+            };
+            throw new RpcException(status);
+        }
     }
 
     private static string FormatIdentityErrors(IdentityResult result) =>

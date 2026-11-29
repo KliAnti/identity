@@ -1,11 +1,21 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY identity/identity.csproj identity/
-RUN dotnet restore identity/identity.csproj
+ARG GITHUB_PACKAGES_USERNAME=viac5
 
-COPY identity/ identity/
-RUN dotnet publish identity/identity.csproj --configuration Release --output /app/publish --no-restore
+# Копируем NuGet.config и csproj для слоёного кэша зависимостей
+COPY identity/NuGet.config ./
+COPY identity/identity/identity.csproj identity/identity/
+
+RUN --mount=type=secret,id=github_packages_token \
+    export NuGetPackageSourceCredentials_github="Username=${GITHUB_PACKAGES_USERNAME};Password=$(cat /run/secrets/github_packages_token);ValidAuthenticationTypes=Basic" && \
+    dotnet restore identity/identity/identity.csproj --configfile NuGet.config
+
+COPY identity/identity/ identity/identity/
+
+RUN --mount=type=secret,id=github_packages_token \
+    export NuGetPackageSourceCredentials_github="Username=${GITHUB_PACKAGES_USERNAME};Password=$(cat /run/secrets/github_packages_token);ValidAuthenticationTypes=Basic" && \
+    dotnet publish identity/identity/identity.csproj --configuration Release --output /app/publish --no-restore
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app

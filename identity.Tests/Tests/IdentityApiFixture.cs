@@ -1,5 +1,8 @@
 using Identity.Infrastructure.Persistence;
 using Identity.Services;
+using Identity.Features.Devices.Certificates;
+using Identity.Features.Devices.Provisioning;
+using Identity.Tests.Tests.Api.Support;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,6 +32,10 @@ public sealed class IdentityApiFixture : MockFixtureBase<IdentityService>
         services.RemoveAll<IdentityDbContext>();
         services.AddDbContext<IdentityDbContext>(options =>
             options.UseNpgsql(_postgres.ConnectionString));
+        services.RemoveAll<IDeviceCertificateIssuer>();
+        services.AddSingleton<IDeviceCertificateIssuer, TestDeviceCertificateIssuer>();
+        services.RemoveAll<IDeviceAclProvisioner>();
+        services.AddSingleton<IDeviceAclProvisioner, TestDeviceAclProvisioner>();
     }
 
     /// <inheritdoc />
@@ -96,11 +103,4 @@ public sealed class IdentityApiFixture : MockFixtureBase<IdentityService>
     {
         await _postgres.DisposeAsync();
     }
-}
-
-/// <summary>Объединяет Identity HTTP integration-тесты в общую fixture.</summary>
-[CollectionDefinition(Name)]
-public sealed class IdentityApiCollection : ICollectionFixture<IdentityApiFixture>
-{
-    public const string Name = "Identity API";
 }

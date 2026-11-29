@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Identity.Infrastructure.Persistence.Models.Device;
+using Identity.Infrastructure.Persistence.Models.DeviceRegistrationCode;
 using Identity.Infrastructure.Persistence.Models.Role;
 using Identity.Infrastructure.Persistence.Models.Session;
 using Identity.Infrastructure.Persistence.Models.User;
@@ -33,6 +34,11 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     /// Получает набор зарегистрированных устройств.
     /// </summary>
     public DbSet<DeviceModel> Devices => Set<DeviceModel>();
+
+    /// <summary>
+    /// Получает набор одноразовых кодов регистрации устройств.
+    /// </summary>
+    public DbSet<DeviceRegistrationCodeModel> DeviceRegistrationCodes => Set<DeviceRegistrationCodeModel>();
 
     /// <summary>
     /// Получает набор пользовательских сессий.
