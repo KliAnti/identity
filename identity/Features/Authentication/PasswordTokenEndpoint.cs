@@ -59,13 +59,13 @@ public static class PasswordTokenEndpoint
         IdentityDbContext dbContext,
         IOpenIddictScopeManager scopeManager,
         IOpenIddictAuthorizationManager authorizationManager,
-        IOpenIddictTokenManager tokenManager,
         SessionRevocationService sessionRevocation,
         IOptionsMonitor<OpenIddictServerOptions> openIddictOptions,
         LoginAttemptRateLimiter rateLimiter,
         CancellationToken cancellationToken)
     {
-        var request = context.GetOpenIddictServerRequest() ?? throw new InvalidOperationException("The OpenID Connect request could not be retrieved.");
+        var request = context.GetOpenIddictServerRequest()
+            ?? throw new InvalidOperationException("The OpenID Connect request could not be retrieved.");
 
         if (request.IsRefreshTokenGrantType())
             return await HandleRefreshTokenGrantAsync(
@@ -84,8 +84,6 @@ public static class PasswordTokenEndpoint
         IOptionsMonitor<OpenIddictServerOptions> openIddictOptions,
         CancellationToken cancellationToken)
     {
-        var submittedRefreshToken = request.RefreshToken;
-
         var result = await context.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         if (!result.Succeeded || result.Principal is null)
             return Forbid(OpenIddictConstants.Errors.InvalidGrant, "The refresh token is invalid or revoked.");
@@ -256,7 +254,10 @@ public static class PasswordTokenEndpoint
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        var identity = new ClaimsIdentity(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, OpenIddictConstants.Claims.Name, OpenIddictConstants.Claims.Role);
+        var identity = new ClaimsIdentity(
+            OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
+            OpenIddictConstants.Claims.Name,
+            OpenIddictConstants.Claims.Role);
         identity.AddClaim(new Claim(OpenIddictConstants.Claims.Subject, user.Id.ToString()));
         identity.AddClaim(new Claim(OpenIddictConstants.Claims.JwtId, Guid.NewGuid().ToString("N")));
         identity.AddClaim(new Claim("sid", session.Id.ToString()));

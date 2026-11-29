@@ -2,6 +2,7 @@ using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Identity.Features.Authorization;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 
@@ -113,7 +114,19 @@ public static class IdentityOpenIddictExtensions
             options.DefaultScheme = OpenIddict.Validation.AspNetCore.OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
         });
 
-        services.AddAuthorization();
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy(IdentityAuthorizationPolicies.Api, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context =>
+                    context.User.HasScope(IdentityOpenIddictDefaults.ApiScope)));
+
+            options.AddPolicy(IdentityAuthorizationPolicies.Admin, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context =>
+                    context.User.HasScope(IdentityOpenIddictDefaults.ApiScope))
+                .RequireRole("admin"));
+        });
 
         return services;
     }

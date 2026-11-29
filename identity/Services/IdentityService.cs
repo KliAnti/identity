@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Grpc.Core;
 using identity.Grpc;
+using Identity.Features.Authorization;
 using Identity.Features.Authentication;
 using Identity.Infrastructure.Persistence;
 using Identity.Infrastructure.Persistence.Models.User;
@@ -33,6 +34,7 @@ public sealed class IdentityService(
     /// <param name="request">Входящий запрос с сообщением.</param>
     /// <param name="context">Контекст текущего gRPC-вызова.</param>
     /// <returns>Ответ PongResponse с сообщением «Pong».</returns>
+    [AllowAnonymous]
     public override Task<PongResponse> Ping(PingRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -43,6 +45,7 @@ public sealed class IdentityService(
     }
 
     /// <summary>Создаёт пользовательскую учётную запись.</summary>
+    [AllowAnonymous]
     public override async Task<RegistrationRpcResponse> Register(
         RegistrationRpcRequest request,
         ServerCallContext context)
@@ -95,7 +98,7 @@ public sealed class IdentityService(
     }
 
     /// <summary>Отзывает сессию текущего устройства.</summary>
-    [Authorize]
+    [Authorize(Policy = IdentityAuthorizationPolicies.Api)]
     public override async Task<LogoutResponse> Logout(LogoutRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -124,12 +127,12 @@ public sealed class IdentityService(
     }
 
     /// <summary>Отзывает все сессии и токены пользователя.</summary>
-    [Authorize]
+    [Authorize(Policy = IdentityAuthorizationPolicies.Api)]
     public override async Task<LogoutResponse> LogoutAll(LogoutRequest request, ServerCallContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var user = context.GetHttpContext(). User;
+        var user = context.GetHttpContext().User;
         var subject = user.FindFirstValue(OpenIddictConstants.Claims.Subject);
         if (!Guid.TryParse(subject, out var userId))
             throw new RpcException(new Status(StatusCode.Unauthenticated, "The user is invalid."));

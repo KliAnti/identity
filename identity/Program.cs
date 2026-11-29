@@ -1,6 +1,7 @@
 using Serilog;
 using Serilog.Enrichers.Span;
 using identity.Grpc;
+using Identity.Features.Authorization;
 using Identity.Infrastructure.Persistence;
 using Identity.Services;
 using Identity.Features.Authentication;
@@ -49,7 +50,8 @@ if (!app.Environment.IsEnvironment("Testing"))
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGrpcService<IdentityService>();
+app.MapGrpcService<IdentityService>()
+    .RequireAuthorization(IdentityAuthorizationPolicies.Api);
 app.MapGrpcHealthChecksService();
 app.MapPasswordTokenEndpoint();
 
