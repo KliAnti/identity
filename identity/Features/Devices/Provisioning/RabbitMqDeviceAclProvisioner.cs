@@ -2,7 +2,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 
 namespace Identity.Features.Devices.Provisioning;
@@ -44,34 +43,36 @@ public sealed class RabbitMqDeviceAclProvisioner : IDeviceAclProvisioner
         if (deviceId == Guid.Empty)
             throw new ArgumentException("A valid device identifier is required.", nameof(deviceId));
 
-        var username = deviceId.ToString("D");
-        var clientId = $"urn:va:device:{username}";
-        var queuePattern = $"^mqtt-subscription-{Regex.Escape(clientId)}qos[01]$";
-        var exchangePattern = $"^{Regex.Escape(_options.Exchange)}$";
-        var resourcePattern = $"(?:{exchangePattern}|{queuePattern})";
-        var topicBase = $"^devices\\.{Regex.Escape(username)}\\.";
+        var spec = RabbitMqAclProvisioningSpec.Create(deviceId, _options);
 
-        await PutAsync(
-            $"api/users/{EscapePathSegment(username)}",
+        await ProvisionUserAsync(spec, cancellationToken);
+        await ProvisionTopicPermissionsAsync(spec, cancellationToken);
+        await ProvisionResourcePermissionsAsync(spec, cancellationToken);
+    }
+
+    private Task ProvisionUserAsync(RabbitMqAclProvisioningSpec spec, CancellationToken cancellationToken) =>
+        PutAsync(
+            spec.UserUri,
             new RabbitMqUserRequest(GenerateRandomPassword(), []),
             cancellationToken);
 
-        await PutAsync(
-            $"api/topic-permissions/{EscapePathSegment(_options.VirtualHost)}/{EscapePathSegment(username)}",
+    private Task ProvisionTopicPermissionsAsync(RabbitMqAclProvisioningSpec spec, CancellationToken cancellationToken) =>
+        PutAsync(
+            spec.TopicPermissionsUri,
             new RabbitMqTopicPermissionRequest(
-                _options.Exchange,
-                $"{topicBase}telemetry(?:\\..*)?$",
-                $"{topicBase}commands(?:\\..*)?$"),
+                spec.Exchange,
+                spec.TopicWritePattern,
+                spec.TopicReadPattern),
             cancellationToken);
 
-        await PutAsync(
-            $"api/permissions/{EscapePathSegment(_options.VirtualHost)}/{EscapePathSegment(username)}",
+    private Task ProvisionResourcePermissionsAsync(RabbitMqAclProvisioningSpec spec, CancellationToken cancellationToken) =>
+        PutAsync(
+            spec.ResourcePermissionsUri,
             new RabbitMqResourcePermissionRequest(
-                queuePattern,
-                resourcePattern,
-                resourcePattern),
+                spec.QueuePattern,
+                spec.ResourcePattern,
+                spec.ResourcePattern),
             cancellationToken);
-    }
 
     private async Task PutAsync<TRequest>(
         string relativeUri,
@@ -84,8 +85,6 @@ public sealed class RabbitMqDeviceAclProvisioner : IDeviceAclProvisioner
 
     private static Uri EnsureTrailingSlash(Uri uri) =>
         uri.AbsoluteUri.EndsWith("/", StringComparison.Ordinal) ? uri : new Uri(uri.AbsoluteUri + "/");
-
-    private static string EscapePathSegment(string value) => Uri.EscapeDataString(value);
 
     private static string GenerateRandomPassword() =>
         Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
