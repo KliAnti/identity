@@ -19,6 +19,7 @@ public sealed class AuthenticationTests : IAsyncLifetime
     private readonly IdentityApiFixture _fixture;
     private readonly IdentityApi _identityApi;
 
+    /// <summary>Создаёт authentication integration wrapper и подключает fixture.</summary>
     public AuthenticationTests(IdentityApiFixture fixture)
     {
         _fixture = fixture;
@@ -27,15 +28,17 @@ public sealed class AuthenticationTests : IAsyncLifetime
             fixture.CreateGrpcClient(channel => new global::identity.Grpc.Identity.IdentityClient(channel)));
     }
 
+    /// <inheritdoc />
     public Task InitializeAsync() => _fixture.ResetAsync();
 
+    /// <inheritdoc />
     public Task DisposeAsync() => Task.CompletedTask;
 
+    /// <summary>Проверяет ротацию валидного refresh-токена и отклонение повторного использования.</summary>
     [Fact]
     public async Task Refresh_WhenTokenIsValid_RotatesRefreshToken()
     {
         var login = await LoginAsync(Guid.NewGuid());
-        login.Response.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var refreshResponse = await _identityApi.Refresh(login.RefreshToken);
 
@@ -50,6 +53,7 @@ public sealed class AuthenticationTests : IAsyncLifetime
         reuse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    /// <summary>Проверяет отзыв только сессии повторно использованного refresh-токена.</summary>
     [Fact]
     public async Task Refresh_WhenTokenIsReused_RevokesOnlyItsDeviceSession()
     {
@@ -76,6 +80,7 @@ public sealed class AuthenticationTests : IAsyncLifetime
         deviceTwoRefresh.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    /// <summary>Проверяет отклонение неизвестного refresh-токена без выдачи пары токенов.</summary>
     [Fact]
     public async Task Refresh_WhenTokenIsUnknown_RejectsWithoutIssuingPair()
     {
@@ -86,6 +91,7 @@ public sealed class AuthenticationTests : IAsyncLifetime
         body!.Error.Should().Be("invalid_grant");
     }
 
+    /// <summary>Проверяет отзыв только сессии устройства, для которого вызван logout.</summary>
     [Fact]
     public async Task Logout_WhenCurrentDeviceIsUsed_RevokesOnlyCurrentSession()
     {
@@ -106,6 +112,7 @@ public sealed class AuthenticationTests : IAsyncLifetime
         refreshOtherDevice.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    /// <summary>Проверяет отзыв всех сессий аутентифицированного пользователя.</summary>
     [Fact]
     public async Task LogoutAll_WhenUserIsAuthenticated_RevokesEverySession()
     {
@@ -121,16 +128,19 @@ public sealed class AuthenticationTests : IAsyncLifetime
         sessions.Should().OnlyContain(candidate => candidate.RevokedAt != null);
     }
 
+    /// <summary>Проверяет отклонение refresh-токена просроченной сессии.</summary>
     [Fact]
     public Task Refresh_WhenSessionIsExpired_RejectsToken() =>
         AssertRefreshRejectedAfterSessionUpdateAsync(session =>
             session.ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(-1));
 
+    /// <summary>Проверяет отклонение refresh-токена отозванной сессии.</summary>
     [Fact]
     public Task Refresh_WhenSessionIsRevoked_RejectsToken() =>
         AssertRefreshRejectedAfterSessionUpdateAsync(session =>
             session.RevokedAt = DateTimeOffset.UtcNow);
 
+    /// <summary>Проверяет, что при конкурентном сабмите обновляется только одна пара токенов.</summary>
     [Fact]
     public async Task Refresh_WhenSubmittedConcurrently_IssuesOnlyOnePair()
     {
@@ -160,7 +170,7 @@ public sealed class AuthenticationTests : IAsyncLifetime
         tokens.AccessToken.Should().NotBeNullOrWhiteSpace();
         tokens.RefreshToken.Should().NotBeNullOrWhiteSpace();
 
-        return new LoginResult(login, tokens.AccessToken!, tokens.RefreshToken!);
+        return new LoginResult(tokens.AccessToken!, tokens.RefreshToken!);
     }
 
     private async Task<LoginResult> LoginAsync(Guid deviceId, string email, string password)
@@ -173,7 +183,7 @@ public sealed class AuthenticationTests : IAsyncLifetime
         tokens.AccessToken.Should().NotBeNullOrWhiteSpace();
         tokens.RefreshToken.Should().NotBeNullOrWhiteSpace();
 
-        return new LoginResult(login, tokens.AccessToken!, tokens.RefreshToken!);
+        return new LoginResult(tokens.AccessToken!, tokens.RefreshToken!);
     }
 
     private async Task<TwoDeviceScenario> BuildTwoDeviceScenarioAsync()
@@ -221,7 +231,6 @@ public sealed class AuthenticationTests : IAsyncLifetime
     }
 
     private sealed record LoginResult(
-        HttpResponseMessage Response,
         string AccessToken,
         string RefreshToken);
 

@@ -2,11 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Identity.Tests.Tests.Api;
 
-internal sealed record LoginResult(
-    HttpResponseMessage Response,
-    string AccessToken,
-    string RefreshToken);
-
+/// <summary>Ответ OAuth endpoint с access и refresh-токенами.</summary>
 internal sealed record TokenResponse
 {
     [JsonPropertyName("access_token")]
@@ -16,6 +12,7 @@ internal sealed record TokenResponse
     public string? RefreshToken { get; init; }
 }
 
+/// <summary>Ответ OAuth endpoint с кодом ошибки.</summary>
 internal sealed record OAuthErrorResponse
 {
     [JsonPropertyName("error")]
