@@ -2,6 +2,7 @@ using Grpc.Core;
 using identity.Grpc;
 using Identity.Tests.Tests.Routes;
 using TestFramework.Http;
+using IdentityGrpcClient = global::identity.Grpc.Identity.IdentityClient;
 
 namespace Identity.Tests.Tests.Api;
 
@@ -9,9 +10,9 @@ namespace Identity.Tests.Tests.Api;
 public sealed class IdentityApi
 {
     private readonly ApiClient _client;
-    private readonly global::identity.Grpc.Identity.IdentityClient _grpcClient;
+    private readonly IdentityGrpcClient _grpcClient;
 
-    public IdentityApi(ApiClient client, global::identity.Grpc.Identity.IdentityClient grpcClient)
+    public IdentityApi(ApiClient client, IdentityGrpcClient grpcClient)
     {
         _client = client;
         _grpcClient = grpcClient;

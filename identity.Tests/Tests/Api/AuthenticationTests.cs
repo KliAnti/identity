@@ -53,32 +53,26 @@ public sealed class AuthenticationTests : IAsyncLifetime
     [Fact]
     public async Task Refresh_WhenTokenIsReused_RevokesOnlyItsDeviceSession()
     {
-        var deviceOne = Guid.NewGuid();
-        var deviceTwo = Guid.NewGuid();
-        var email = $"user-{Guid.NewGuid():N}@example.test";
-        const string password = "Password123!";
-        await RegisterAsync(email, password);
-        var loginOne = await LoginAsync(deviceOne, email, password);
-        var loginTwo = await LoginAsync(deviceTwo, email, password);
+        var scenario = await BuildTwoDeviceScenarioAsync();
 
-        var firstRotation = await _identityApi.Refresh(loginOne.RefreshToken);
+        var firstRotation = await _identityApi.Refresh(scenario.LoginOne.RefreshToken);
         firstRotation.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var reuse = await _identityApi.Refresh(loginOne.RefreshToken);
+        var reuse = await _identityApi.Refresh(scenario.LoginOne.RefreshToken);
         reuse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         await using var scope = _fixture.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
 
         var revokedSession = await dbContext.Sessions
-            .SingleAsync(candidate => candidate.DeviceId == deviceOne);
+            .SingleAsync(candidate => candidate.DeviceId == scenario.DeviceOne);
         revokedSession.RevokedAt.Should().NotBeNull();
 
         var otherSession = await dbContext.Sessions
-            .SingleAsync(candidate => candidate.DeviceId == deviceTwo);
+            .SingleAsync(candidate => candidate.DeviceId == scenario.DeviceTwo);
         otherSession.RevokedAt.Should().BeNull();
 
-        var deviceTwoRefresh = await _identityApi.Refresh(loginTwo.RefreshToken);
+        var deviceTwoRefresh = await _identityApi.Refresh(scenario.LoginTwo.RefreshToken);
         deviceTwoRefresh.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
@@ -95,41 +89,29 @@ public sealed class AuthenticationTests : IAsyncLifetime
     [Fact]
     public async Task Logout_WhenCurrentDeviceIsUsed_RevokesOnlyCurrentSession()
     {
-        var deviceOne = Guid.NewGuid();
-        var deviceTwo = Guid.NewGuid();
-        var email = $"user-{Guid.NewGuid():N}@example.test";
-        const string password = "Password123!";
-        await RegisterAsync(email, password);
-        var loginOne = await LoginAsync(deviceOne, email, password);
-        var loginTwo = await LoginAsync(deviceTwo, email, password);
+        var scenario = await BuildTwoDeviceScenarioAsync();
 
-        await _identityApi.Logout(loginOne.AccessToken);
+        await _identityApi.Logout(scenario.LoginOne.AccessToken);
 
         await using var scope = _fixture.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
 
-        var current = await dbContext.Sessions.SingleAsync(candidate => candidate.DeviceId == deviceOne);
+        var current = await dbContext.Sessions.SingleAsync(candidate => candidate.DeviceId == scenario.DeviceOne);
         current.RevokedAt.Should().NotBeNull();
 
-        var other = await dbContext.Sessions.SingleAsync(candidate => candidate.DeviceId == deviceTwo);
+        var other = await dbContext.Sessions.SingleAsync(candidate => candidate.DeviceId == scenario.DeviceTwo);
         other.RevokedAt.Should().BeNull();
 
-        var refreshOtherDevice = await _identityApi.Refresh(loginTwo.RefreshToken);
+        var refreshOtherDevice = await _identityApi.Refresh(scenario.LoginTwo.RefreshToken);
         refreshOtherDevice.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
     public async Task LogoutAll_WhenUserIsAuthenticated_RevokesEverySession()
     {
-        var deviceOne = Guid.NewGuid();
-        var deviceTwo = Guid.NewGuid();
-        var email = $"user-{Guid.NewGuid():N}@example.test";
-        const string password = "Password123!";
-        await RegisterAsync(email, password);
-        var loginOne = await LoginAsync(deviceOne, email, password);
-        await LoginAsync(deviceTwo, email, password);
+        var scenario = await BuildTwoDeviceScenarioAsync();
 
-        await _identityApi.LogoutAll(loginOne.AccessToken);
+        await _identityApi.LogoutAll(scenario.LoginOne.AccessToken);
 
         await using var scope = _fixture.Services.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
@@ -140,46 +122,14 @@ public sealed class AuthenticationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Refresh_WhenSessionIsExpired_RejectsToken()
-    {
-        var deviceId = Guid.NewGuid();
-        var login = await LoginAsync(deviceId);
-
-        await using (var scope = _fixture.Services.CreateAsyncScope())
-        {
-            var dbContext = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-            var session = await dbContext.Sessions.SingleAsync(candidate => candidate.DeviceId == deviceId);
-            session.ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(-1);
-            await dbContext.SaveChangesAsync();
-        }
-
-        var response = await _identityApi.Refresh(login.RefreshToken);
-
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var body = await response.Content.ReadFromJsonAsync<OAuthErrorResponse>();
-        body!.Error.Should().Be("invalid_grant");
-    }
+    public Task Refresh_WhenSessionIsExpired_RejectsToken() =>
+        AssertRefreshRejectedAfterSessionUpdateAsync(session =>
+            session.ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(-1));
 
     [Fact]
-    public async Task Refresh_WhenSessionIsRevoked_RejectsToken()
-    {
-        var deviceId = Guid.NewGuid();
-        var login = await LoginAsync(deviceId);
-
-        await using (var scope = _fixture.Services.CreateAsyncScope())
-        {
-            var dbContext = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-            var session = await dbContext.Sessions.SingleAsync(candidate => candidate.DeviceId == deviceId);
-            session.RevokedAt = DateTimeOffset.UtcNow;
-            await dbContext.SaveChangesAsync();
-        }
-
-        var response = await _identityApi.Refresh(login.RefreshToken);
-
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        var body = await response.Content.ReadFromJsonAsync<OAuthErrorResponse>();
-        body!.Error.Should().Be("invalid_grant");
-    }
+    public Task Refresh_WhenSessionIsRevoked_RejectsToken() =>
+        AssertRefreshRejectedAfterSessionUpdateAsync(session =>
+            session.RevokedAt = DateTimeOffset.UtcNow);
 
     [Fact]
     public async Task Refresh_WhenSubmittedConcurrently_IssuesOnlyOnePair()
@@ -226,6 +176,45 @@ public sealed class AuthenticationTests : IAsyncLifetime
         return new LoginResult(login, tokens.AccessToken!, tokens.RefreshToken!);
     }
 
+    private async Task<TwoDeviceScenario> BuildTwoDeviceScenarioAsync()
+    {
+        var deviceOne = Guid.NewGuid();
+        var deviceTwo = Guid.NewGuid();
+        var email = $"user-{Guid.NewGuid():N}@example.test";
+        const string password = "Password123!";
+        await RegisterAsync(email, password);
+
+        var loginOne = await LoginAsync(deviceOne, email, password);
+        var loginTwo = await LoginAsync(deviceTwo, email, password);
+        return new TwoDeviceScenario(deviceOne, deviceTwo, loginOne, loginTwo);
+    }
+
+    private async Task AssertRefreshRejectedAfterSessionUpdateAsync(Action<SessionModel> updateSession)
+    {
+        var scenario = await BuildSingleDeviceScenarioAsync();
+
+        await using (var scope = _fixture.Services.CreateAsyncScope())
+        {
+            var dbContext = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            var session = await dbContext.Sessions
+                .SingleAsync(candidate => candidate.DeviceId == scenario.DeviceId);
+            updateSession(session);
+            await dbContext.SaveChangesAsync();
+        }
+
+        var response = await _identityApi.Refresh(scenario.Login.RefreshToken);
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var body = await response.Content.ReadFromJsonAsync<OAuthErrorResponse>();
+        body!.Error.Should().Be("invalid_grant");
+    }
+
+    private async Task<SingleDeviceScenario> BuildSingleDeviceScenarioAsync()
+    {
+        var deviceId = Guid.NewGuid();
+        var login = await LoginAsync(deviceId);
+        return new SingleDeviceScenario(deviceId, login);
+    }
+
     private async Task RegisterAsync(string email, string password)
     {
         await _identityApi.Register(email, password);
@@ -235,6 +224,14 @@ public sealed class AuthenticationTests : IAsyncLifetime
         HttpResponseMessage Response,
         string AccessToken,
         string RefreshToken);
+
+    private sealed record TwoDeviceScenario(
+        Guid DeviceOne,
+        Guid DeviceTwo,
+        LoginResult LoginOne,
+        LoginResult LoginTwo);
+
+    private sealed record SingleDeviceScenario(Guid DeviceId, LoginResult Login);
 
     private sealed record TokenResponse
     {
