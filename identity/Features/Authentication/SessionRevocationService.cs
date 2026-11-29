@@ -6,11 +6,16 @@ using OpenIddict.Abstractions;
 
 namespace Identity.Features.Authentication;
 
+/// <summary>Отзывает одну сессию, все сессии пользователя или сессию при повторном использовании refresh-токена.</summary>
 public sealed class SessionRevocationService(
     IdentityDbContext dbContext,
     IOpenIddictAuthorizationManager authorizationManager,
     IOpenIddictTokenManager tokenManager)
 {
+    /// <summary>Отзывает указанную сессию и связанные authorization/tokens.</summary>
+    /// <param name="sessionId">Идентификатор отзываемой сессии.</param>
+    /// <param name="subject">Subject пользователя в OpenIddict.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
     public async Task RevokeSessionAsync(Guid sessionId, string subject, CancellationToken cancellationToken)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
@@ -39,6 +44,10 @@ public sealed class SessionRevocationService(
         await transaction.CommitAsync(cancellationToken);
     }
 
+    /// <summary>Отзывает все authorization, refresh-токены и сессии указанного пользователя.</summary>
+    /// <param name="userId">Идентификатор пользователя.</param>
+    /// <param name="subject">Subject пользователя в OpenIddict.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
     public async Task RevokeAllForUserAsync(Guid userId, string subject, CancellationToken cancellationToken)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
@@ -61,6 +70,9 @@ public sealed class SessionRevocationService(
         await transaction.CommitAsync(cancellationToken);
     }
 
+    /// <summary>Обнаружает повторное использование refresh-токена и отзывает связанную с ним сессию.</summary>
+    /// <param name="refreshToken">Reference ID повторно использованного refresh-токена.</param>
+    /// <param name="cancellationToken">Токен отмены операции.</param>
     public async Task RevokeReusedRefreshTokenAsync(string? refreshToken, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(refreshToken))
