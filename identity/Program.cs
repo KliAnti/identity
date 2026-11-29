@@ -66,8 +66,7 @@ if (!app.Environment.IsEnvironment("Testing"))
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGrpcService<IdentityService>()
-    .RequireAuthorization(IdentityAuthorizationPolicies.Api);
+app.MapGrpcService<IdentityService>().RequireAuthorization(IdentityAuthorizationPolicies.Api);
 app.MapGrpcHealthChecksService();
 app.MapPasswordTokenEndpoint();
 
