@@ -1,26 +1,30 @@
-using Grpc.Core;
-using Identity.Grpc;
+using Identity.Features.Authentication;
+using Identity.Infrastructure.Persistence;
+using Identity.Infrastructure.Persistence.Models.User;
+using Microsoft.AspNetCore.Identity;
+using IdentityGrpcServiceBase = global::identity.Grpc.Identity.IdentityBase;
 
 namespace Identity.Services;
 
 /// <summary>
 /// Реализует методы gRPC-сервиса Identity.
 /// </summary>
-/// <param name="logger">Логгер для записи событий сервиса.</param>
-public sealed class IdentityService(ILogger<IdentityService> logger) : global::Identity.Grpc.Identity.IdentityBase
+public sealed partial class IdentityService : IdentityGrpcServiceBase
 {
-    /// <summary>
-    /// Обрабатывает запрос Ping, записывает полученное сообщение в лог и возвращает Pong.
-    /// </summary>
-    /// <param name="request">Входящий запрос с сообщением.</param>
-    /// <param name="context">Контекст текущего gRPC-вызова.</param>
-    /// <returns>Ответ PongResponse с сообщением «Pong».</returns>
-    public override Task<PongResponse> Ping(PingRequest request, ServerCallContext context)
+    private readonly ILogger<IdentityService> _logger;
+    private readonly UserManager<UserModel> _userManager;
+    private readonly IdentityDbContext _dbContext;
+    private readonly SessionRevocationService _sessionRevocation;
+
+    public IdentityService(
+        ILogger<IdentityService> logger,
+        UserManager<UserModel> userManager,
+        IdentityDbContext dbContext,
+        SessionRevocationService sessionRevocation)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
-        logger.LogInformation("Received ping: {Message}", request.Message);
-
-        return Task.FromResult(new PongResponse { Message = "Pong" });
+        _logger = logger;
+        _userManager = userManager;
+        _dbContext = dbContext;
+        _sessionRevocation = sessionRevocation;
     }
 }
