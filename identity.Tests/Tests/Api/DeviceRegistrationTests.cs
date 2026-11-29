@@ -22,8 +22,8 @@ public sealed class DeviceRegistrationTests : IAsyncLifetime
     private readonly IdentityApiFixture _fixture;
     private readonly IdentityApi _identityApi;
 
-    /// <summary>Создаёт gRPC client для Identity test host.</summary>
-    /// <param name="fixture">Общая PostgreSQL integration fixture.</param>
+    /// <summary>Создаёт gRPC-клиент для тестового хоста Identity.</summary>
+    /// <param name="fixture">Общая fixture для интеграционных тестов PostgreSQL.</param>
     public DeviceRegistrationTests(IdentityApiFixture fixture)
     {
         _fixture = fixture;
@@ -38,7 +38,7 @@ public sealed class DeviceRegistrationTests : IAsyncLifetime
     /// <inheritdoc />
     public Task DisposeAsync() => Task.CompletedTask;
 
-    /// <summary>Requires an authenticated account and stores only a hash of the five-minute code.</summary>
+    /// <summary>Требует аутентифицированную учётную запись и сохраняет только хэш пятиминутного кода.</summary>
     [Fact]
     public async Task CreateCode_WhenAuthenticated_BindsCodeToAccountAndStoresOnlyHash()
     {
@@ -62,7 +62,7 @@ public sealed class DeviceRegistrationTests : IAsyncLifetime
         stored.CertificatePem.Should().BeNull();
     }
 
-    /// <summary>Rejects expired codes and does not create a device.</summary>
+    /// <summary>Отклоняет просроченные коды и не создаёт устройство.</summary>
     [Fact]
     public async Task Bootstrap_WhenCodeExpired_RejectsRequest()
     {
@@ -88,7 +88,7 @@ public sealed class DeviceRegistrationTests : IAsyncLifetime
         (await resultContext.Devices.CountAsync()).Should().Be(deviceCountBeforeBootstrap);
     }
 
-    /// <summary>Registers a device and permits only an identical CSR retry for response recovery.</summary>
+    /// <summary>Регистрирует устройство и разрешает повторный запрос только с идентичным CSR для восстановления ответа.</summary>
     [Fact]
     public async Task Bootstrap_WhenCodeIsValid_RegistersDeviceAndRejectsDifferentCsrReplay()
     {
@@ -126,7 +126,7 @@ public sealed class DeviceRegistrationTests : IAsyncLifetime
         storedCode.CertificatePem.Should().Be(issued.CertificatePem);
     }
 
-    /// <summary>Allows only one concurrent bootstrap request to consume a registration code.</summary>
+    /// <summary>Разрешает только одному конкурентному bootstrap-запросу потребить код регистрации.</summary>
     [Fact]
     public async Task Bootstrap_WhenRequestsRace_ConsumesCodeOnlyOnce()
     {

@@ -2,11 +2,11 @@ using Identity.Features.Devices.Provisioning;
 
 namespace Identity.Tests.Tests.Api.Support;
 
-/// <summary>RabbitMQ ACL provisioner fake for Identity integration tests.</summary>
+/// <summary>Тестовая заглушка provisioner для RabbitMQ ACL в интеграционных тестах Identity.</summary>
 internal sealed class TestDeviceAclProvisioner : IDeviceAclProvisioner
 {
-    /// <summary>Completes provisioning without an external broker.</summary>
-    /// <param name="deviceId">Device UUID.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <summary>Завершает provisioning без внешнего брокера.</summary>
+    /// <param name="deviceId">UUID устройства.</param>
+    /// <param name="cancellationToken">Токен отмены.</param>
     public Task EnsureProvisionedAsync(Guid deviceId, CancellationToken cancellationToken) => Task.CompletedTask;
 }
