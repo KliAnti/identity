@@ -43,7 +43,6 @@ public static class PasswordTokenEndpoint
     /// <param name="dbContext">Контекст для сохранения устройства и сессии, связанной с токеном.</param>
     /// <param name="scopeManager">Хранилище scope, из которого определяется audience токена.</param>
     /// <param name="authorizationManager">Менеджер авторизаций для привязки сессии.</param>
-    /// <param name="tokenManager">Менеджер токенов для работы с refresh-токенами.</param>
     /// <param name="sessionRevocation">Служба отзыва сессий.</param>
     /// <param name="openIddictOptions">Настройки OpenIddict, включая срок действия access token.</param>
     /// <param name="rateLimiter">Ограничитель числа попыток входа для нормализованного email.</param>

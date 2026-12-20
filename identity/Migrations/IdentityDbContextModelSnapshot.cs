@@ -55,6 +55,57 @@ namespace Identity.Migrations
                     b.ToTable("Devices", (string)null);
                 });
 
+            modelBuilder.Entity("Identity.Infrastructure.Persistence.Models.DeviceRegistrationCode.DeviceRegistrationCodeModel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("CodeHash")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<DateTimeOffset?>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CertificatePem")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("CertificateNotAfter")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ProvisionedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RequestFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CodeHash")
+                        .IsUnique();
+
+                    b.HasIndex("DeviceId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "ExpiresAt");
+
+                    b.ToTable("DeviceRegistrationCodes", (string)null);
+                });
+
             modelBuilder.Entity("Identity.Infrastructure.Persistence.Models.Role.RoleModel", b =>
                 {
                     b.Property<Guid>("Id")
@@ -384,6 +435,20 @@ namespace Identity.Migrations
 
             modelBuilder.Entity("Identity.Infrastructure.Persistence.Models.Device.DeviceModel", b =>
                 {
+                    b.HasOne("Identity.Infrastructure.Persistence.Models.User.UserModel", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Identity.Infrastructure.Persistence.Models.DeviceRegistrationCode.DeviceRegistrationCodeModel", b =>
+                {
+                    b.HasOne("Identity.Infrastructure.Persistence.Models.Device.DeviceModel", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Identity.Infrastructure.Persistence.Models.User.UserModel", null)
                         .WithMany()
                         .HasForeignKey("UserId")

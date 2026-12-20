@@ -13,29 +13,23 @@ public sealed class IdentityPingApiTests(IdentityApiFixture fixture)
     private readonly global::identity.Grpc.Identity.IdentityClient _client = fixture.CreateGrpcClient(
         channel => new global::identity.Grpc.Identity.IdentityClient(channel));
 
+    /// <summary>Проверяет ответ Ping на валидное сообщение.</summary>
     [Fact]
     public async Task Ping_WhenMessageIsValid_ReturnsPong()
     {
-        // Arrange
         var request = new PingRequest { Message = "Ping" };
-
-        // Act
         var response = await _client.PingAsync(request);
 
-        // Assert
         response.Message.Should().Be("Pong");
     }
 
+    /// <summary>Проверяет ответ Ping на произвольное не-Ping сообщение.</summary>
     [Fact]
     public async Task Ping_WhenMessageIsNotPing_ReturnsPong()
     {
-        // Arrange
         var request = new PingRequest { Message = "32132132132132" };
-
-        // Act
         var response = await _client.PingAsync(request);
 
-        // Assert
-        response.Message.Should().Be( "Pong" );
+        response.Message.Should().Be("Pong");
     }
 }
